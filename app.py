@@ -46,7 +46,17 @@ st.markdown(
       [data-testid="stTabs"] button[role="tab"] { border-radius:10px 10px 0 0; padding:.7rem 1rem; font-weight:650; }
       .notice { background:#eaf2f8; color:#2c4a67; border:1px solid #d7e5f0; border-radius:12px; padding:.85rem 1rem; margin:.8rem 0 1.1rem; font-size:.86rem; }
       .footer { border-top:1px solid var(--line); margin-top:2rem; padding-top:1rem; color:#748198; font-size:.78rem; }
-    </style>
+    
+      /* Responsive enterprise analytics refinements */
+      [data-testid="stMetric"],[data-testid="stPlotlyChart"],[data-testid="stDataFrame"]{transition:box-shadow .18s ease,border-color .18s ease,transform .18s ease}
+      [data-testid="stMetric"]:hover,[data-testid="stPlotlyChart"]:hover{box-shadow:0 10px 26px rgba(31,52,78,.08);border-color:#cbd8e6}
+      .stButton>button,.stDownloadButton>button{min-height:2.55rem;border-radius:10px;font-weight:650;transition:all .16s ease}
+      .stButton>button:hover,.stDownloadButton>button:hover{transform:translateY(-1px);box-shadow:0 7px 18px rgba(49,91,145,.13)}
+      [data-testid="stTabs"] button[role="tab"]{transition:color .16s ease,background .16s ease}
+      button:focus-visible,input:focus-visible{outline:3px solid rgba(19,139,136,.35)!important;outline-offset:2px}
+      @media(max-width:900px){.block-container{padding-left:1rem;padding-right:1rem}.hero{padding:1.5rem}}
+      @media(max-width:600px){.block-container{padding-top:.8rem}.hero h1{font-size:1.9rem}.section-title{font-size:1.2rem}[data-testid="stMetric"]{padding:11px}}
+</style>
     """,
     unsafe_allow_html=True,
 )
