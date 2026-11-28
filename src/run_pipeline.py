@@ -6,6 +6,8 @@ import argparse
 import json
 from pathlib import Path
 
+import pandas as pd
+
 from src.data import TARGET, generate_synthetic_data, load_dataset
 from src.eda import create_eda_outputs
 from src.inference import fit_adjusted_logit
