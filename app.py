@@ -126,9 +126,22 @@ with st.sidebar:
     threshold = st.slider("Churn probability threshold", 0.05, 0.80, selected_threshold, 0.01)
     st.caption("Adjust the threshold to explore the trade-off between catching churners and raising false alerts.")
     st.divider()
-    st.markdown("**PROJECT LINKS**")
+    st.divider()
+    st.markdown("### WORKSPACE NAVIGATION")
+    page = st.radio(
+        "Navigate",
+        ["Executive overview", "Model performance", "Churn drivers", "Risk explorer", "Fairness audit", "Research & exports"],
+        label_visibility="collapsed",
+    )
+    st.divider()
+    st.caption("MODEL CONTEXT")
+    st.markdown(f"**{selected_model_name}**")
+    st.caption(f"Validation-selected threshold · {selected_threshold:.1%}")
+    st.progress(float(min(max(threshold, 0.05), 0.80) / 0.80), text=f"Exploratory threshold · {threshold:.0%}")
+    st.divider()
+    st.markdown("**PROJECT RESOURCES**")
     st.markdown("[GitHub repository ↗](https://github.com/trevorsixey-svg/data-analytics-predictive-modelling)")
-    st.markdown("[Pipeline documentation ↗](https://github.com/trevorsixey-svg/data-analytics-predictive-modelling/tree/main/docs)")
+    st.markdown("[Technical documentation ↗](https://github.com/trevorsixey-svg/data-analytics-predictive-modelling/tree/main/docs)")
 
 predictions = predictions.merge(
     data.drop(columns=["churn_90d"]),
@@ -169,11 +182,7 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-overview_tab, performance_tab, drivers_tab, risk_tab, fairness_tab, methodology_tab = st.tabs(
-    ["Overview", "Model performance", "Churn drivers", "Risk explorer", "Fairness audit", "Methodology & downloads"]
-)
-
-with overview_tab:
+if page == "Executive overview":
     section("01 / EXPLORE", "Customer and churn patterns", "Understand the composition of the synthetic customer population and how churn varies across observable groups.")
     left, right = st.columns(2)
     with left:
@@ -191,7 +200,7 @@ with overview_tab:
     fig.update_layout(showlegend=False, yaxis_tickformat=".0%", xaxis_title="Customer segment", yaxis_title="Churn rate")
     st.plotly_chart(style_chart(fig, 320), use_container_width=True)
 
-with performance_tab:
+elif page == "Model performance":
     section("02 / VALIDATE", "Predictive model performance", "Models are trained on earlier snapshots, selected on a later validation period and evaluated on the final future holdout.")
     st.dataframe(comparison.round(3), use_container_width=True, hide_index=True)
     left, right = st.columns(2)
@@ -255,7 +264,7 @@ with performance_tab:
     curve_columns[1].plotly_chart(style_chart(pr_fig, 330), use_container_width=True)
     curve_columns[2].plotly_chart(style_chart(calibration_fig, 330), use_container_width=True)
 
-with drivers_tab:
+elif page == "Churn drivers":
     section("03 / EXPLAIN", "Adjusted churn associations", "Binomial GLM with explanatory variables and prespecified customer, account and acquisition controls. HC3 robust standard errors.")
     display = inference.copy()
     group = st.selectbox("Show terms", ["Explanatory variable", "Control", "All terms"], index=0)
@@ -276,7 +285,7 @@ with drivers_tab:
     st.plotly_chart(style_chart(importance_fig, 460), use_container_width=True)
     st.caption("Odds ratios are adjusted associations in synthetic data, not causal effects. Permutation importance describes predictive contribution and is not a causal ranking.")
 
-with risk_tab:
+elif page == "Risk explorer":
     section("04 / PRIORITISE", "Explore test-set risk scores", "Adjust the probability threshold in the sidebar and inspect the resulting alert volume and customer-level predictions.")
     flagged = predictions[predictions["risk_at_selected_threshold"] == 1]
     risk_metrics = st.columns(4)
@@ -293,7 +302,7 @@ with risk_tab:
     st.download_button("Download test-set risk scores (CSV)", predictions.to_csv(index=False).encode("utf-8-sig"), "customer_churn_test_risk_scores.csv", "text/csv")
 
 
-with fairness_tab:
+elif page == "Fairness audit":
     section("05 / AUDIT", "Subgroup performance screening", "Compare selected-model performance across synthetic age bands, regions, customer segments and contract types.")
     st.warning("These are descriptive screening metrics, not a fairness certification. Interpret differences with sample sizes, uncertainty, base rates and the synthetic data-generating process in mind.")
     dimension = st.selectbox("Subgroup dimension", sorted(fairness["group_dimension"].unique()))
@@ -304,7 +313,7 @@ with fairness_tab:
     st.plotly_chart(style_chart(fig, 320), use_container_width=True)
     st.download_button("Download subgroup screening metrics", fairness.to_csv(index=False).encode("utf-8-sig"), "subgroup_performance.csv", "text/csv")
 
-with methodology_tab:
+else:
     section("06 / DOCUMENT", "Reproducibility and responsible use", "Review the split strategy, model selection process, limitations and generated analysis report.")
     split = summary["temporal_splits"]
     split_frame = pd.DataFrame([
