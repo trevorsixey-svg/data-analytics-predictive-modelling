@@ -145,13 +145,14 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-metrics = st.columns(5)
-metrics[0].metric("Customer snapshots", f"{len(data):,}")
-metrics[1].metric("Observed churn rate", f"{data['churn_90d'].mean():.1%}")
-metrics[2].metric("Selected model", summary["best_model_selected_on_validation_pr_auc"])
-selected_row = comparison[comparison["model"] == summary["best_model_selected_on_validation_pr_auc"]].iloc[0]
-metrics[3].metric("Test PR-AUC", f"{selected_row['test_pr_auc']:.3f}")
-metrics[4].metric("Test ROC-AUC", f"{selected_row['test_roc_auc']:.3f}")
+selected_model_name = summary["best_model_selected_on_validation_pr_auc"]
+selected_row = comparison[comparison["model"] == selected_model_name].iloc[0]
+metrics = st.columns(4)
+metrics[0].metric("Customers", f"{len(data):,}")
+metrics[1].metric("Churn rate", f"{data['churn_90d'].mean():.1%}")
+metrics[2].metric("Test PR-AUC", f"{selected_row['test_pr_auc']:.3f}")
+metrics[3].metric("Test ROC-AUC", f"{selected_row['test_roc_auc']:.3f}")
+st.caption(f"Validation-selected model: **{selected_model_name}**")
 
 st.markdown(
     '<div class="notice"><strong>Responsible-use note:</strong> This is a synthetic portfolio demonstration. Predictive associations are not causal effects. A probability score is not a decision; any real retention intervention requires validation, fairness assessment and human oversight.</div>',
