@@ -80,7 +80,7 @@ def load_artifacts():
     # generated in memory when the raw CSV is not committed to the repository.
     data = load_dataset(DATA_PATH) if DATA_PATH.exists() else generate_synthetic_data(8_000, seed=42)
     predictions_path = PREDICTIONS_PATH if PREDICTIONS_PATH.exists() else OUTPUTS / "test_predictions.csv"
-    predictions = pd.read_csv(predictions_path, parse_dates=["snapshot_date"])
+    predictions = pd.read_csv(predictions_path)
     comparison = pd.read_csv(OUTPUTS / "model_comparison.csv")
     importance = pd.read_csv(OUTPUTS / "permutation_importance.csv")
     inference = pd.read_csv(OUTPUTS / "adjusted_logistic_regression.csv")
@@ -109,7 +109,10 @@ with st.sidebar:
     st.caption("Customer retention intelligence")
     st.divider()
     st.markdown("**RISK EXPLORER**")
-    selected_threshold = float(predictions["decision_threshold"].iloc[0])
+    selected_model_name = summary["best_model_selected_on_validation_pr_auc"]
+    selected_threshold = float(
+        comparison.loc[comparison["model"] == selected_model_name, "decision_threshold"].iloc[0]
+    )
     threshold = st.slider("Churn probability threshold", 0.05, 0.80, selected_threshold, 0.01)
     st.caption("Adjust the threshold to explore the trade-off between catching churners and raising false alerts.")
     st.divider()
@@ -118,7 +121,7 @@ with st.sidebar:
     st.markdown("[Pipeline documentation ↗](https://github.com/trevorsixey-svg/data-analytics-predictive-modelling/tree/main/docs)")
 
 predictions = predictions.merge(
-    data.drop(columns=["churn_90d", "snapshot_date"]),
+    data.drop(columns=["churn_90d"]),
     on="customer_id",
     how="left",
     validate="one_to_one",
@@ -189,27 +192,54 @@ with performance_tab:
         fig = px.bar(comparison, x="model", y="test_roc_auc", color="model", title="Test ROC-AUC", color_discrete_sequence=["#315b91", "#16877f", "#d79b3b"])
         fig.update_layout(showlegend=False, xaxis_title="Model", yaxis_title="ROC-AUC")
         st.plotly_chart(style_chart(fig), use_container_width=True)
-    st.markdown("#### Diagnostic curves on the final temporal test partition")
-    curve_columns = st.columns(3)
-    model_probability_columns = {
-        "Logistic Regression": "logistic_regression_probability",
-        "Random Forest": "random_forest_probability",
-        "Gradient Boosting": "gradient_boosting_probability",
-    }
+    st.markdown("#### Selected-model diagnostics on the final temporal test partition")
+    selected_model_name = summary["best_model_selected_on_validation_pr_auc"]
+    probability = predictions["predicted_probability"]
+    fpr, tpr, _ = roc_curve(predictions["churn_90d"], probability)
+    precision, recall, _ = precision_recall_curve(predictions["churn_90d"], probability)
+    observed, predicted = calibration_curve(
+        predictions["churn_90d"], probability, n_bins=10, strategy="quantile"
+    )
+
     roc_fig = go.Figure()
+    roc_fig.add_trace(go.Scatter(
+        x=fpr, y=tpr, mode="lines", name=selected_model_name,
+        line=dict(color="#315b91", width=3),
+    ))
+    roc_fig.add_trace(go.Scatter(
+        x=[0, 1], y=[0, 1], mode="lines", name="Random baseline",
+        line=dict(dash="dash", color="#8b9bb0"),
+    ))
+    roc_fig.update_layout(
+        title="ROC curve", xaxis_title="False positive rate",
+        yaxis_title="True positive rate",
+    )
+
     pr_fig = go.Figure()
+    pr_fig.add_trace(go.Scatter(
+        x=recall, y=precision, mode="lines", name=selected_model_name,
+        line=dict(color="#16877f", width=3),
+    ))
+    pr_fig.update_layout(
+        title="Precision–recall curve", xaxis_title="Recall",
+        yaxis_title="Precision",
+    )
+
     calibration_fig = go.Figure()
-    calibration_fig.add_trace(go.Scatter(x=[0, 1], y=[0, 1], mode="lines", name="Ideal calibration", line=dict(dash="dash", color="#8b9bb0")))
-    for model_name, probability_column in model_probability_columns.items():
-        fpr, tpr, _ = roc_curve(predictions["churn_90d"], predictions[probability_column])
-        precision, recall, _ = precision_recall_curve(predictions["churn_90d"], predictions[probability_column])
-        observed, predicted = calibration_curve(predictions["churn_90d"], predictions[probability_column], n_bins=10, strategy="quantile")
-        roc_fig.add_trace(go.Scatter(x=fpr, y=tpr, mode="lines", name=model_name))
-        pr_fig.add_trace(go.Scatter(x=recall, y=precision, mode="lines", name=model_name))
-        calibration_fig.add_trace(go.Scatter(x=predicted, y=observed, mode="lines+markers", name=model_name))
-    roc_fig.update_layout(title="ROC curves", xaxis_title="False positive rate", yaxis_title="True positive rate")
-    pr_fig.update_layout(title="Precision–recall curves", xaxis_title="Recall", yaxis_title="Precision")
-    calibration_fig.update_layout(title="Calibration curves", xaxis_title="Mean predicted probability", yaxis_title="Observed event rate")
+    calibration_fig.add_trace(go.Scatter(
+        x=[0, 1], y=[0, 1], mode="lines", name="Ideal calibration",
+        line=dict(dash="dash", color="#8b9bb0"),
+    ))
+    calibration_fig.add_trace(go.Scatter(
+        x=predicted, y=observed, mode="lines+markers",
+        name=selected_model_name, line=dict(color="#d79b3b", width=3),
+    ))
+    calibration_fig.update_layout(
+        title="Calibration curve", xaxis_title="Mean predicted probability",
+        yaxis_title="Observed event rate",
+    )
+
+    curve_columns = st.columns(3)
     curve_columns[0].plotly_chart(style_chart(roc_fig, 330), use_container_width=True)
     curve_columns[1].plotly_chart(style_chart(pr_fig, 330), use_container_width=True)
     curve_columns[2].plotly_chart(style_chart(calibration_fig, 330), use_container_width=True)
