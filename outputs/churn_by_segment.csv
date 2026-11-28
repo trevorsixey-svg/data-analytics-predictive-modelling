@@ -1,0 +1,4 @@
+customer_segment,customers,churn_rate
+Enterprise,565,0.24424778761061947
+Small business,2072,0.1805019305019305
+Consumer,5363,0.14394928211821742

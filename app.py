@@ -1,0 +1,282 @@
+"""Streamlit dashboard for the customer churn analytics portfolio project."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pandas as pd
+import plotly.express as px
+import plotly.graph_objects as go
+import streamlit as st
+from sklearn.calibration import calibration_curve
+from sklearn.metrics import precision_recall_curve, roc_curve
+
+from src.data import generate_synthetic_data, load_dataset
+
+ROOT = Path(__file__).resolve().parent
+DATA_PATH = ROOT / "data" / "customer_churn_synthetic.csv"
+OUTPUTS = ROOT / "outputs"
+PREDICTIONS_PATH = OUTPUTS / "test_predictions.csv.gz"
+
+st.set_page_config(
+    page_title="Customer Churn Intelligence | Analytics Lab",
+    page_icon="📊",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
+
+st.markdown(
+    """
+    <style>
+      :root { --ink:#17243a; --muted:#68778d; --line:#e5eaf1; --blue:#315b91; --teal:#138b88; --canvas:#f5f7fb; }
+      .stApp { background:var(--canvas); }
+      .block-container { max-width:1480px; padding-top:1.7rem; padding-bottom:3rem; }
+      [data-testid="stSidebar"] { background:#fff; border-right:1px solid var(--line); }
+      .hero { padding:2rem 2.2rem; border-radius:22px; color:#fff; background:linear-gradient(118deg,#14243d 0%,#23456b 62%,#246f78 100%); margin-bottom:1.2rem; box-shadow:0 14px 34px rgba(25,48,78,.13); }
+      .hero .eyebrow { color:#d7e7f7; letter-spacing:.13em; font-size:.72rem; font-weight:800; text-transform:uppercase; }
+      .hero h1 { color:#fff; font-size:clamp(2rem,4vw,3.1rem); line-height:1.1; letter-spacing:-.04em; margin:.7rem 0; }
+      .hero p { color:#dce8f4; max-width:820px; line-height:1.65; margin:0; }
+      .section-kicker { color:var(--teal); font-size:.7rem; font-weight:800; letter-spacing:.13em; text-transform:uppercase; margin:.5rem 0 .2rem; }
+      .section-title { color:var(--ink); font-size:1.4rem; font-weight:750; letter-spacing:-.025em; margin:0 0 .25rem; }
+      .section-copy { color:var(--muted); font-size:.9rem; margin:0 0 1rem; }
+      [data-testid="stMetric"] { background:#fff; border:1px solid var(--line); border-radius:15px; padding:15px 17px; box-shadow:0 4px 13px rgba(31,52,78,.035); }
+      [data-testid="stPlotlyChart"], [data-testid="stDataFrame"] { background:#fff; border:1px solid var(--line); border-radius:14px; padding:8px; }
+      [data-testid="stTabs"] [data-baseweb="tab-list"] { gap:7px; border-bottom:1px solid var(--line); }
+      [data-testid="stTabs"] button[role="tab"] { border-radius:10px 10px 0 0; padding:.7rem 1rem; font-weight:650; }
+      .notice { background:#eaf2f8; color:#2c4a67; border:1px solid #d7e5f0; border-radius:12px; padding:.85rem 1rem; margin:.8rem 0 1.1rem; font-size:.86rem; }
+      .footer { border-top:1px solid var(--line); margin-top:2rem; padding-top:1rem; color:#748198; font-size:.78rem; }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+
+def section(kicker: str, title: str, copy: str) -> None:
+    st.markdown(
+        f'<div class="section-kicker">{kicker}</div><div class="section-title">{title}</div><div class="section-copy">{copy}</div>',
+        unsafe_allow_html=True,
+    )
+
+
+def style_chart(fig, height: int = 360):
+    fig.update_layout(
+        template="plotly_white",
+        height=height,
+        margin=dict(l=12, r=12, t=54, b=12),
+        paper_bgcolor="rgba(255,255,255,0)",
+        plot_bgcolor="rgba(255,255,255,0)",
+        font=dict(family="Arial, sans-serif", color="#53647a", size=12),
+        title=dict(font=dict(size=14, color="#1d2c43"), x=.02, xanchor="left"),
+    )
+    fig.update_xaxes(showgrid=False, linecolor="#e6ebf2")
+    fig.update_yaxes(gridcolor="#edf1f6", zeroline=False)
+    return fig
+
+
+@st.cache_data
+def load_artifacts():
+    # Keep the public demo lightweight: the full synthetic dataset is reproducibly
+    # generated in memory when the raw CSV is not committed to the repository.
+    data = load_dataset(DATA_PATH) if DATA_PATH.exists() else generate_synthetic_data(8_000, seed=42)
+    predictions_path = PREDICTIONS_PATH if PREDICTIONS_PATH.exists() else OUTPUTS / "test_predictions.csv"
+    predictions = pd.read_csv(predictions_path, parse_dates=["snapshot_date"])
+    comparison = pd.read_csv(OUTPUTS / "model_comparison.csv")
+    importance = pd.read_csv(OUTPUTS / "permutation_importance.csv")
+    inference = pd.read_csv(OUTPUTS / "adjusted_logistic_regression.csv")
+    fairness = pd.read_csv(OUTPUTS / "subgroup_performance.csv")
+    summary = json.loads((OUTPUTS / "run_summary.json").read_text(encoding="utf-8"))
+    return data, predictions, comparison, importance, inference, fairness, summary
+
+
+required_outputs = [
+    OUTPUTS / "run_summary.json",
+    OUTPUTS / "model_comparison.csv",
+    OUTPUTS / "permutation_importance.csv",
+    OUTPUTS / "adjusted_logistic_regression.csv",
+    OUTPUTS / "subgroup_performance.csv",
+]
+if not all(path.exists() for path in required_outputs) or not (
+    PREDICTIONS_PATH.exists() or (OUTPUTS / "test_predictions.csv").exists()
+):
+    st.error("Project outputs are missing. Run `python -m src.run_pipeline` from the repository root first.")
+    st.stop()
+
+data, predictions, comparison, importance, inference, fairness, summary = load_artifacts()
+
+with st.sidebar:
+    st.markdown("### 📊 ANALYTICS LAB")
+    st.caption("Customer retention intelligence")
+    st.divider()
+    st.markdown("**RISK EXPLORER**")
+    selected_threshold = float(predictions["decision_threshold"].iloc[0])
+    threshold = st.slider("Churn probability threshold", 0.05, 0.80, selected_threshold, 0.01)
+    st.caption("Adjust the threshold to explore the trade-off between catching churners and raising false alerts.")
+    st.divider()
+    st.markdown("**PROJECT LINKS**")
+    st.markdown("[GitHub repository ↗](https://github.com/trevorsixey-svg/data-analytics-predictive-modelling)")
+    st.markdown("[Pipeline documentation ↗](https://github.com/trevorsixey-svg/data-analytics-predictive-modelling/tree/main/docs)")
+
+predictions = predictions.merge(
+    data.drop(columns=["churn_90d", "snapshot_date"]),
+    on="customer_id",
+    how="left",
+    validate="one_to_one",
+)
+predictions["risk_at_selected_threshold"] = (predictions["predicted_probability"] >= threshold).astype(int)
+
+st.markdown(
+    """
+    <section class="hero">
+      <div class="eyebrow">ADVANCED DATA ANALYTICS · PORTFOLIO CASE STUDY</div>
+      <h1>Customer Churn<br>Predictive Intelligence</h1>
+      <p>An end-to-end analytical workflow combining exploratory analysis, adjusted statistical inference,
+      temporal machine learning, model diagnostics and actionable risk exploration.</p>
+    </section>
+    """,
+    unsafe_allow_html=True,
+)
+
+st.markdown(
+    '<div class="section-kicker">PORTFOLIO SNAPSHOT</div><div class="section-title">Business and model overview</div><div class="section-copy">Synthetic subscription customer data · 90-day churn outcome · chronological holdout evaluation</div>',
+    unsafe_allow_html=True,
+)
+
+metrics = st.columns(5)
+metrics[0].metric("Customer snapshots", f"{len(data):,}")
+metrics[1].metric("Observed churn rate", f"{data['churn_90d'].mean():.1%}")
+metrics[2].metric("Selected model", summary["best_model_selected_on_validation_pr_auc"])
+selected_row = comparison[comparison["model"] == summary["best_model_selected_on_validation_pr_auc"]].iloc[0]
+metrics[3].metric("Test PR-AUC", f"{selected_row['test_pr_auc']:.3f}")
+metrics[4].metric("Test ROC-AUC", f"{selected_row['test_roc_auc']:.3f}")
+
+st.markdown(
+    '<div class="notice"><strong>Responsible-use note:</strong> This is a synthetic portfolio demonstration. Predictive associations are not causal effects. A probability score is not a decision; any real retention intervention requires validation, fairness assessment and human oversight.</div>',
+    unsafe_allow_html=True,
+)
+
+overview_tab, performance_tab, drivers_tab, risk_tab, fairness_tab, methodology_tab = st.tabs(
+    ["Overview", "Model performance", "Churn drivers", "Risk explorer", "Fairness audit", "Methodology & downloads"]
+)
+
+with overview_tab:
+    section("01 / EXPLORE", "Customer and churn patterns", "Understand the composition of the synthetic customer population and how churn varies across observable groups.")
+    left, right = st.columns(2)
+    with left:
+        contract = data.groupby("contract_type", as_index=False)["churn_90d"].agg(churn_rate="mean", customers="count")
+        fig = px.bar(contract, x="contract_type", y="churn_rate", text=contract["churn_rate"].map(lambda x: f"{x:.1%}"), color="contract_type", title="Observed 90-day churn by contract", color_discrete_sequence=["#315b91", "#16877f", "#d79b3b"])
+        fig.update_layout(showlegend=False, yaxis_tickformat=".0%", xaxis_title="Contract type", yaxis_title="Churn rate")
+        st.plotly_chart(style_chart(fig), use_container_width=True)
+    with right:
+        monthly = data.assign(snapshot_month=data["snapshot_date"].dt.to_period("M").astype(str)).groupby("snapshot_month", as_index=False)["churn_90d"].mean()
+        fig = px.line(monthly, x="snapshot_month", y="churn_90d", markers=True, title="Monthly churn pattern", color_discrete_sequence=["#16877f"])
+        fig.update_layout(yaxis_tickformat=".0%", xaxis_title="Snapshot month", yaxis_title="Churn rate")
+        st.plotly_chart(style_chart(fig), use_container_width=True)
+    segment = data.groupby("customer_segment", as_index=False)["churn_90d"].agg(churn_rate="mean", customers="count")
+    fig = px.bar(segment, x="customer_segment", y="churn_rate", color="customer_segment", title="Churn by customer segment", color_discrete_sequence=["#315b91", "#16877f", "#d79b3b"])
+    fig.update_layout(showlegend=False, yaxis_tickformat=".0%", xaxis_title="Customer segment", yaxis_title="Churn rate")
+    st.plotly_chart(style_chart(fig, 320), use_container_width=True)
+
+with performance_tab:
+    section("02 / VALIDATE", "Predictive model performance", "Models are trained on earlier snapshots, selected on a later validation period and evaluated on the final future holdout.")
+    st.dataframe(comparison.round(3), use_container_width=True, hide_index=True)
+    left, right = st.columns(2)
+    with left:
+        fig = px.bar(comparison, x="model", y="test_pr_auc", color="model", title="Test precision–recall performance", color_discrete_sequence=["#315b91", "#16877f", "#d79b3b"])
+        fig.update_layout(showlegend=False, xaxis_title="Model", yaxis_title="Average precision")
+        st.plotly_chart(style_chart(fig), use_container_width=True)
+    with right:
+        fig = px.bar(comparison, x="model", y="test_roc_auc", color="model", title="Test ROC-AUC", color_discrete_sequence=["#315b91", "#16877f", "#d79b3b"])
+        fig.update_layout(showlegend=False, xaxis_title="Model", yaxis_title="ROC-AUC")
+        st.plotly_chart(style_chart(fig), use_container_width=True)
+    st.markdown("#### Diagnostic curves on the final temporal test partition")
+    curve_columns = st.columns(3)
+    model_probability_columns = {
+        "Logistic Regression": "logistic_regression_probability",
+        "Random Forest": "random_forest_probability",
+        "Gradient Boosting": "gradient_boosting_probability",
+    }
+    roc_fig = go.Figure()
+    pr_fig = go.Figure()
+    calibration_fig = go.Figure()
+    calibration_fig.add_trace(go.Scatter(x=[0, 1], y=[0, 1], mode="lines", name="Ideal calibration", line=dict(dash="dash", color="#8b9bb0")))
+    for model_name, probability_column in model_probability_columns.items():
+        fpr, tpr, _ = roc_curve(predictions["churn_90d"], predictions[probability_column])
+        precision, recall, _ = precision_recall_curve(predictions["churn_90d"], predictions[probability_column])
+        observed, predicted = calibration_curve(predictions["churn_90d"], predictions[probability_column], n_bins=10, strategy="quantile")
+        roc_fig.add_trace(go.Scatter(x=fpr, y=tpr, mode="lines", name=model_name))
+        pr_fig.add_trace(go.Scatter(x=recall, y=precision, mode="lines", name=model_name))
+        calibration_fig.add_trace(go.Scatter(x=predicted, y=observed, mode="lines+markers", name=model_name))
+    roc_fig.update_layout(title="ROC curves", xaxis_title="False positive rate", yaxis_title="True positive rate")
+    pr_fig.update_layout(title="Precision–recall curves", xaxis_title="Recall", yaxis_title="Precision")
+    calibration_fig.update_layout(title="Calibration curves", xaxis_title="Mean predicted probability", yaxis_title="Observed event rate")
+    curve_columns[0].plotly_chart(style_chart(roc_fig, 330), use_container_width=True)
+    curve_columns[1].plotly_chart(style_chart(pr_fig, 330), use_container_width=True)
+    curve_columns[2].plotly_chart(style_chart(calibration_fig, 330), use_container_width=True)
+
+with drivers_tab:
+    section("03 / EXPLAIN", "Adjusted churn associations", "Binomial GLM with explanatory variables and prespecified customer, account and acquisition controls. HC3 robust standard errors.")
+    display = inference.copy()
+    group = st.selectbox("Show terms", ["Explanatory variable", "Control", "All terms"], index=0)
+    if group != "All terms":
+        display = display[display["term_type"] == group]
+    st.dataframe(display[["term", "term_type", "odds_ratio", "ci_lower_odds_ratio", "ci_upper_odds_ratio", "p_value", "significance"]].round(4), use_container_width=True, hide_index=True)
+    importance_plot = importance.sort_values("importance_mean", ascending=True)
+    importance_fig = px.bar(
+        importance_plot,
+        x="importance_mean",
+        y="feature",
+        error_x="importance_std",
+        orientation="h",
+        title="Validation-set permutation importance (average precision)",
+        color_discrete_sequence=["#315b91"],
+    )
+    importance_fig.update_layout(xaxis_title="Mean decrease in average precision", yaxis_title="Feature")
+    st.plotly_chart(style_chart(importance_fig, 460), use_container_width=True)
+    st.caption("Odds ratios are adjusted associations in synthetic data, not causal effects. Permutation importance describes predictive contribution and is not a causal ranking.")
+
+with risk_tab:
+    section("04 / PRIORITISE", "Explore test-set risk scores", "Adjust the probability threshold in the sidebar and inspect the resulting alert volume and customer-level predictions.")
+    flagged = predictions[predictions["risk_at_selected_threshold"] == 1]
+    risk_metrics = st.columns(4)
+    risk_metrics[0].metric("Test customers", f"{len(predictions):,}")
+    risk_metrics[1].metric("Customers flagged", f"{len(flagged):,}")
+    risk_metrics[2].metric("Flagged share", f"{len(flagged) / len(predictions):.1%}")
+    if len(flagged):
+        risk_metrics[3].metric("Precision at threshold", f"{flagged['churn_90d'].mean():.1%}")
+    else:
+        risk_metrics[3].metric("Precision at threshold", "—")
+    st.caption("The risk explorer uses the held-out synthetic test set for demonstration. Threshold changes here are exploratory and are not used to refit or reselect the model.")
+    show = flagged.sort_values("predicted_probability", ascending=False)
+    st.dataframe(show[["customer_id", "snapshot_date", "contract_type", "customer_segment", "tenure_months", "monthly_charges", "predicted_probability", "churn_90d"]].head(100).round(3), use_container_width=True, hide_index=True)
+    st.download_button("Download test-set risk scores (CSV)", predictions.to_csv(index=False).encode("utf-8-sig"), "customer_churn_test_risk_scores.csv", "text/csv")
+
+
+with fairness_tab:
+    section("05 / AUDIT", "Subgroup performance screening", "Compare selected-model performance across synthetic age bands, regions, customer segments and contract types.")
+    st.warning("These are descriptive screening metrics, not a fairness certification. Interpret differences with sample sizes, uncertainty, base rates and the synthetic data-generating process in mind.")
+    dimension = st.selectbox("Subgroup dimension", sorted(fairness["group_dimension"].unique()))
+    subgroup = fairness[fairness["group_dimension"] == dimension].copy()
+    st.dataframe(subgroup.round(3), use_container_width=True, hide_index=True)
+    fig = px.bar(subgroup, x="group", y="recall", color="group", title=f"Recall by {dimension}", color_discrete_sequence=["#315b91", "#16877f", "#d79b3b", "#8b9bb0"])
+    fig.update_layout(showlegend=False, xaxis_title=dimension.replace("_", " ").title(), yaxis_title="Recall")
+    st.plotly_chart(style_chart(fig, 320), use_container_width=True)
+    st.download_button("Download subgroup screening metrics", fairness.to_csv(index=False).encode("utf-8-sig"), "subgroup_performance.csv", "text/csv")
+
+with methodology_tab:
+    section("06 / DOCUMENT", "Reproducibility and responsible use", "Review the split strategy, model selection process, limitations and generated analysis report.")
+    split = summary["temporal_splits"]
+    split_frame = pd.DataFrame([
+        {"partition": name.title(), "rows": values["rows"], "start": values["start"], "end": values["end"], "churn_rate": values["churn_rate"]}
+        for name, values in split.items()
+    ])
+    st.dataframe(split_frame, use_container_width=True, hide_index=True)
+    report_text = (OUTPUTS / "analysis_report.md").read_text(encoding="utf-8")
+    st.markdown(report_text)
+    st.download_button("Download generated analysis report", report_text, "analysis_report.md", "text/markdown")
+    st.download_button("Download adjusted regression results", (OUTPUTS / "adjusted_logistic_regression.csv").read_bytes(), "adjusted_logistic_regression.csv", "text/csv")
+
+st.markdown(
+    '<div class="footer"><strong>Customer Churn Predictive Intelligence</strong> · Portfolio project v1.0.0<br>Synthetic data only · Temporal holdout evaluation · Associations are not causal effects</div>',
+    unsafe_allow_html=True,
+)

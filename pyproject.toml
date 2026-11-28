@@ -1,0 +1,21 @@
+[project]
+name = "data-analytics-predictive-modelling"
+version = "1.0.0"
+description = "A reproducible customer churn analytics and predictive modelling portfolio project."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { file = "LICENSE" }
+keywords = ["data-analytics", "predictive-modelling", "customer-churn", "statistics", "machine-learning"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
+ignore = ["E501"]

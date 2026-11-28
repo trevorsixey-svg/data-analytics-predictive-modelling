@@ -1,0 +1,38 @@
+                 Generalized Linear Model Regression Results                  
+==============================================================================
+Dep. Variable:              churn_90d   No. Observations:                 6027
+Model:                            GLM   Df Residuals:                     6004
+Model Family:                Binomial   Df Model:                           22
+Link Function:                  Logit   Scale:                          1.0000
+Method:                          IRLS   Log-Likelihood:                -2314.2
+Date:                Sat, 28 Nov 2026   Deviance:                       4628.4
+Time:                        11:21:45   Pearson chi2:                 5.84e+03
+No. Iterations:                     6   Pseudo R-squ. (CS):             0.1159
+Covariance Type:                  HC3                                         
+=====================================================================================================================================
+                                                                        coef    std err          z      P>|z|      [0.025      0.975]
+-------------------------------------------------------------------------------------------------------------------------------------
+Intercept                                                            -2.5309      0.237    -10.698      0.000      -2.995      -2.067
+C(contract_type, Treatment(reference='Annual'))[T.Month-to-month]     0.5224      0.086      6.040      0.000       0.353       0.692
+C(contract_type, Treatment(reference='Annual'))[T.Two-year]          -0.5914      0.145     -4.066      0.000      -0.877      -0.306
+C(autopay, Treatment(reference='Yes'))[T.No]                          0.3658      0.077      4.781      0.000       0.216       0.516
+C(customer_segment)[T.Enterprise]                                    -0.1189      0.197     -0.605      0.546      -0.504       0.267
+C(customer_segment)[T.Small business]                                -0.0814      0.098     -0.828      0.407      -0.274       0.111
+C(acquisition_channel)[T.Online]                                      0.0767      0.117      0.657      0.511      -0.152       0.305
+C(acquisition_channel)[T.Partner]                                     0.1014      0.133      0.760      0.447      -0.160       0.363
+C(acquisition_channel)[T.Retail]                                      0.1381      0.127      1.090      0.276      -0.110       0.387
+C(region)[T.Northeast]                                                0.0277      0.114      0.243      0.808      -0.195       0.251
+C(region)[T.South]                                                   -0.1547      0.104     -1.483      0.138      -0.359       0.050
+C(region)[T.West]                                                     0.0934      0.108     0.865      0.387      -0.118       0.305
+C(age_band)[T.30-44]                                                 -0.1848      0.105     -1.755      0.079      -0.391       0.022
+C(age_band)[T.45-59]                                                 -0.1855      0.111    -1.677      0.094      -0.402       0.031
+C(age_band)[T.60+]                                                   -0.1180      0.127    -0.932      0.352      -0.366       0.130
+payment_failures_90d                                                  0.7690      0.076     10.150      0.000       0.620       0.917
+late_payments_6m                                                      0.3382      0.052      6.504      0.000       0.236       0.440
+support_tickets_90d                                                   0.3063      0.041      7.441      0.000       0.226       0.387
+complaints_90d                                                        0.3505      0.099      3.535      0.000       0.156       0.545
+usage_change_pct                                                     -0.0073      0.002     -3.430      0.001      -0.011      -0.003
+tenure_months                                                        -0.0203      0.001    -17.442      0.000      -0.023      -0.018
+monthly_charges                                                       0.0114      0.002      5.836      0.000       0.008       0.015
+discount_pct                                                          0.0059      0.005      1.127      0.260      -0.004       0.016
+=====================================================================================================================================
