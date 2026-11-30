@@ -1,15 +1,15 @@
 """Streamlit dashboard for the customer churn analytics portfolio project."""
 
 from __future__ import annotations
-import copy
 
+import copy
 import json
 from pathlib import Path
 
 import pandas as pd
 import plotly.express as px
-import plotly.io as pio
 import plotly.graph_objects as go
+import plotly.io as pio
 import streamlit as st
 from sklearn.calibration import calibration_curve
 from sklearn.metrics import precision_recall_curve, roc_curve
