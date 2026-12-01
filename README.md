@@ -49,6 +49,8 @@ The live dashboard renders churn segmentation, monthly trends, model comparisons
 | Validation | Chronological training, validation and final holdout test partitions |
 | Evaluation | ROC-AUC, PR-AUC, precision, recall, F1, specificity, Brier score and confusion-matrix counts |
 | Threshold selection | Validation-set threshold selected to maximise F1 subject to a recall target |
+| Risk exploration | Contract, segment, region and customer-ID filters; threshold confusion matrix and probability distribution |
+| Review-capacity analysis | Top-N probability ranking, precision/recall at review capacity and downloadable filtered cohorts |
 | Explainability | Validation-set permutation importance and adjusted odds-ratio tables |
 | Subgroup screening | Recall, precision, false-positive rate and calibration summaries across synthetic groups |
 | Reporting | Reproducible CSV, JSON, Markdown and PNG outputs |

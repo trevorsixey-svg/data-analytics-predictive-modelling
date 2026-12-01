@@ -541,20 +541,161 @@ elif page == "Churn drivers":
     st.caption("Odds ratios are adjusted associations in synthetic data, not causal effects. Permutation importance describes predictive contribution and is not a causal ranking.")
 
 elif page == "Risk explorer":
-    section("04 / PRIORITISE", "Explore test-set risk scores", "Adjust the probability threshold in the sidebar and inspect the resulting alert volume and customer-level predictions.")
-    flagged = predictions[predictions["risk_at_selected_threshold"] == 1]
-    risk_metrics = st.columns(4)
-    risk_metrics[0].metric("Test customers", f"{len(predictions):,}")
-    risk_metrics[1].metric("Customers flagged", f"{len(flagged):,}")
-    risk_metrics[2].metric("Flagged share", f"{len(flagged) / len(predictions):.1%}")
-    if len(flagged):
-        risk_metrics[3].metric("Precision at threshold", f"{flagged['churn_90d'].mean():.1%}")
+    section(
+        "04 / PRIORITISE",
+        "Customer risk investigation workspace",
+        "Filter the held-out cohort, inspect threshold performance and simulate a constrained review queue without refitting or changing the validation-selected model.",
+    )
+    filter_columns = st.columns(3)
+    with filter_columns[0]:
+        contract_filter = st.multiselect(
+            "Contract type",
+            sorted(predictions["contract_type"].dropna().unique().tolist()),
+            placeholder="All contract types",
+        )
+    with filter_columns[1]:
+        segment_filter = st.multiselect(
+            "Customer segment",
+            sorted(predictions["customer_segment"].dropna().unique().tolist()),
+            placeholder="All customer segments",
+        )
+    with filter_columns[2]:
+        region_filter = st.multiselect(
+            "Region",
+            sorted(predictions["region"].dropna().unique().tolist()),
+            placeholder="All regions",
+        )
+    customer_search = st.text_input("Customer ID search", placeholder="Enter all or part of a customer ID")
+
+    cohort = predictions.copy()
+    if contract_filter:
+        cohort = cohort[cohort["contract_type"].isin(contract_filter)]
+    if segment_filter:
+        cohort = cohort[cohort["customer_segment"].isin(segment_filter)]
+    if region_filter:
+        cohort = cohort[cohort["region"].isin(region_filter)]
+    if customer_search.strip():
+        cohort = cohort[
+            cohort["customer_id"].astype(str).str.contains(customer_search.strip(), case=False, na=False)
+        ]
+
+    if cohort.empty:
+        st.info("No test-set customers match the selected filters. Broaden the cohort filters to continue.")
     else:
-        risk_metrics[3].metric("Precision at threshold", "—")
-    st.caption("The risk explorer uses the held-out synthetic test set for demonstration. Threshold changes here are exploratory and are not used to refit or reselect the model.")
-    show = flagged.sort_values("predicted_probability", ascending=False)
-    st.dataframe(show[["customer_id", "snapshot_date", "contract_type", "customer_segment", "tenure_months", "monthly_charges", "predicted_probability", "churn_90d"]].head(100).round(3), use_container_width=True, hide_index=True)
-    st.download_button("Download test-set risk scores (CSV)", predictions.to_csv(index=False).encode("utf-8-sig"), "customer_churn_test_risk_scores.csv", "text/csv")
+        flagged = cohort[cohort["risk_at_selected_threshold"] == 1].sort_values(
+            "predicted_probability", ascending=False
+        )
+        y_true = cohort["churn_90d"].astype(int)
+        y_pred = cohort["risk_at_selected_threshold"].astype(int)
+        true_positive = int(((y_true == 1) & (y_pred == 1)).sum())
+        false_positive = int(((y_true == 0) & (y_pred == 1)).sum())
+        true_negative = int(((y_true == 0) & (y_pred == 0)).sum())
+        false_negative = int(((y_true == 1) & (y_pred == 0)).sum())
+        precision = true_positive / max(true_positive + false_positive, 1)
+        recall = true_positive / max(true_positive + false_negative, 1)
+        specificity = true_negative / max(true_negative + false_positive, 1)
+
+        risk_metrics = st.columns(6)
+        risk_metrics[0].metric("Cohort size", f"{len(cohort):,}")
+        risk_metrics[1].metric("Customers flagged", f"{len(flagged):,}")
+        risk_metrics[2].metric("Flagged share", f"{len(flagged) / len(cohort):.1%}")
+        risk_metrics[3].metric("Precision", f"{precision:.1%}")
+        risk_metrics[4].metric("Recall", f"{recall:.1%}")
+        risk_metrics[5].metric("Specificity", f"{specificity:.1%}")
+
+        st.caption(
+            f"Exploratory threshold: {threshold:.1%} · TP {true_positive:,} · FP {false_positive:,} · "
+            f"TN {true_negative:,} · FN {false_negative:,}. These are held-out synthetic test results."
+        )
+
+        diagnostic_left, diagnostic_right = st.columns([1.15, 0.85])
+        with diagnostic_left:
+            probability_chart = px.histogram(
+                cohort,
+                x="predicted_probability",
+                color="churn_90d",
+                nbins=24,
+                barmode="overlay",
+                opacity=0.72,
+                color_discrete_map={0: "#315b91", 1: "#d79b3b"},
+                title="Predicted risk distribution by observed outcome",
+                labels={"predicted_probability": "Predicted churn probability", "churn_90d": "Observed 90-day churn"},
+            )
+            probability_chart.add_vline(
+                x=threshold,
+                line_dash="dash",
+                line_color="#16877f",
+                annotation_text=f"Threshold {threshold:.0%}",
+            )
+            probability_chart.update_layout(xaxis_tickformat=".0%", xaxis_title="Predicted probability")
+            st.plotly_chart(style_chart(probability_chart, 340), use_container_width=True)
+        with diagnostic_right:
+            confusion = pd.DataFrame(
+                [[true_negative, false_positive], [false_negative, true_positive]],
+                index=["Observed retained", "Observed churned"],
+                columns=["Predicted not flagged", "Predicted flagged"],
+            )
+            st.markdown("#### Threshold confusion matrix")
+            st.dataframe(confusion, use_container_width=True)
+            st.caption("A flagged customer is a candidate for review, not a confirmed churn outcome.")
+
+        st.markdown("### Review-capacity simulator")
+        max_capacity = max(1, min(500, len(cohort)))
+        default_capacity = min(100, max_capacity)
+        capacity = st.slider(
+            "Maximum customers available for a retention review",
+            min_value=1,
+            max_value=max_capacity,
+            value=default_capacity,
+            step=1 if max_capacity < 25 else 5,
+        )
+        capacity_queue = cohort.nlargest(capacity, "predicted_probability").copy()
+        capacity_true_positives = int(capacity_queue["churn_90d"].sum())
+        capacity_precision = float(capacity_queue["churn_90d"].mean())
+        total_churners = int(cohort["churn_90d"].sum())
+        capacity_recall = capacity_true_positives / max(total_churners, 1)
+        capacity_metrics = st.columns(4)
+        capacity_metrics[0].metric("Review slots", f"{capacity:,}")
+        capacity_metrics[1].metric("Churners captured", f"{capacity_true_positives:,}")
+        capacity_metrics[2].metric("Precision at capacity", f"{capacity_precision:.1%}")
+        capacity_metrics[3].metric("Share of churners captured", f"{capacity_recall:.1%}")
+        st.caption(
+            "Capacity-based ranking selects the highest model probabilities within the filtered cohort. "
+            "It is a workload scenario, not an intervention-effect estimate."
+        )
+
+        st.markdown("### Highest-priority customers")
+        display_columns = [
+            "customer_id", "snapshot_date", "contract_type", "customer_segment", "region",
+            "tenure_months", "monthly_charges", "predicted_probability",
+            "risk_at_selected_threshold", "churn_90d",
+        ]
+        st.dataframe(
+            flagged[display_columns].head(100).round(3),
+            use_container_width=True,
+            hide_index=True,
+        )
+        export_left, export_right = st.columns(2)
+        export_left.download_button(
+            "Download filtered cohort scores (CSV)",
+            cohort.to_csv(index=False).encode("utf-8-sig"),
+            "customer_churn_filtered_test_scores.csv",
+            "text/csv",
+            use_container_width=True,
+        )
+        export_right.download_button(
+            "Download capacity-based review queue (CSV)",
+            capacity_queue[display_columns].to_csv(index=False).encode("utf-8-sig"),
+            "customer_churn_capacity_review_queue.csv",
+            "text/csv",
+            use_container_width=True,
+        )
+        st.markdown(
+            '<div class="notice"><strong>Responsible-use boundary:</strong> These predictions are evaluated on a synthetic future holdout. '
+            "They do not establish why a customer may churn or whether a retention intervention will work. "
+            "Use validated customer context and human review before taking action.</div>",
+            unsafe_allow_html=True,
+        )
 
 
 elif page == "Fairness audit":
