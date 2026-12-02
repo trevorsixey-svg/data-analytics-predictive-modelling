@@ -23,9 +23,9 @@ An end-to-end, reproducible analytics project demonstrating exploratory data ana
   <img src="https://img.shields.io/badge/Data-Synthetic_only-64748B" alt="Synthetic data">
 </p>
 
-## Streamlit app URL (sign-in currently required)
+## Live public Streamlit application
 
-**Application URL (sign-in currently required):** https://data-analytics-predictive-modelling-hujhha6c72unu37turjjf5.streamlit.app
+**Open the public application:** https://data-analytics-predictive-modelling-hujhha6c72unu37turjjf5.streamlit.app
 
 The public dashboard loads the reproducible synthetic customer churn demonstration. Do not upload confidential, personal, regulated, client-owned or employer-owned data.
 
