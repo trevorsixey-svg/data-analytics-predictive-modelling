@@ -1,5 +1,8 @@
 # Advanced Data Analytics & Predictive Modelling
 
+
+> **Access note:** Anonymous requests currently redirect to Streamlit Community Cloud sign-in. To make this application publicly viewable, change its Sharing setting to **This app is public and searchable** in Streamlit Community Cloud.
+
 An end-to-end, reproducible analytics project demonstrating exploratory data analysis, adjusted statistical inference, temporal machine learning, model diagnostics and customer-level risk exploration.
 
 <p align="center">
@@ -20,9 +23,9 @@ An end-to-end, reproducible analytics project demonstrating exploratory data ana
   <img src="https://img.shields.io/badge/Data-Synthetic_only-64748B" alt="Synthetic data">
 </p>
 
-## Live dashboard
+## Streamlit app URL (sign-in currently required)
 
-**Explore the deployed application:** https://data-analytics-predictive-modelling-hujhha6c72unu37turjjf5.streamlit.app
+**Application URL (sign-in currently required):** https://data-analytics-predictive-modelling-hujhha6c72unu37turjjf5.streamlit.app
 
 The public dashboard loads the reproducible synthetic customer churn demonstration. Do not upload confidential, personal, regulated, client-owned or employer-owned data.
 
@@ -34,7 +37,7 @@ The workflow separates explanatory analysis from predictive modelling. A binomia
 
 ### Interactive visual analytics
 
-The live dashboard renders churn segmentation, monthly trends, model comparisons, ROC curves, precision–recall curves, calibration diagnostics and validation-set permutation importance interactively. The reproducible pipeline also generates publication-ready PNG figures in the local `outputs/` directory.
+When accessible, the dashboard renders churn segmentation, monthly trends, model comparisons, ROC curves, precision–recall curves, calibration diagnostics and validation-set permutation importance interactively. The reproducible pipeline also generates publication-ready PNG figures in the local `outputs/` directory.
 
 > **Data notice:** The 8,000 customer records are synthetically generated for this portfolio demonstration. They are not real customers, a real company's records or evidence of production model performance.
 
