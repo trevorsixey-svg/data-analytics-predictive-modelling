@@ -1,6 +1,4 @@
 import matplotlib
-import pandas as pd
-
 from src.data import generate_synthetic_data
 from src.eda import create_eda_outputs
 
