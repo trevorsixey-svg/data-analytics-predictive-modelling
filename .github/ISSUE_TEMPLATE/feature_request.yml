@@ -1,0 +1,32 @@
+name: Feature request
+description: Propose a measurable improvement to the analytics and predictive-modelling workbench.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: Analytical need
+      description: What statistical or modelling limitation should be addressed?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Include reproducibility, temporal validity, leakage prevention, diagnostics and tests.
+    validations:
+      required: true
+  - type: textarea
+    id: safeguards
+    attributes:
+      label: Data and model safeguards
+      description: Confirm synthetic or appropriately licensed data and explain how uncertainty and limitations will be communicated.
+    validations:
+      required: true
