@@ -1,11 +1,12 @@
 import matplotlib
+
+matplotlib.use("Agg")
+
 import numpy as np
 import pandas as pd
 
 from src.data import TARGET, generate_synthetic_data
 from src.visuals import create_model_plots
-
-matplotlib.use("Agg")
 
 
 def test_model_visuals_generate_all_expected_plots(tmp_path):
