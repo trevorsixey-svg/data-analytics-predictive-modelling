@@ -1,8 +1,5 @@
-import matplotlib
 from src.data import generate_synthetic_data
 from src.eda import create_eda_outputs
-
-matplotlib.use("Agg")
 
 
 def test_eda_generates_summary_tables_and_visualisations(tmp_path):
