@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from sklearn.metrics import recall_score
 
-from src.data import generate_synthetic_data
+from src.data import FEATURES, generate_synthetic_data
 from src.modeling import (
     build_models,
     build_preprocessor,
@@ -61,16 +61,13 @@ def test_subgroup_performance_reports_dimensions_and_small_sample_flags():
 
 def test_preprocessor_handles_numeric_and_unseen_categorical_values():
     frame = generate_synthetic_data(600, seed=91)
+    training = frame.iloc[:500][FEATURES]
+    unseen = frame.iloc[500:][FEATURES].copy()
+    unseen.iloc[0, unseen.columns.get_loc("region")] = "Previously unseen region"
     preprocessor = build_preprocessor()
-    transformed = preprocessor.fit_transform(frame.iloc[:500][
-        [
-            "tenure_months", "monthly_charges", "usage_change_pct",
-            "support_tickets_90d", "payment_failures_90d", "late_payments_6m",
-            "complaints_90d", "discount_pct", "contract_type", "autopay",
-            "customer_segment", "acquisition_channel", "region", "age_band",
-        ]
-    ])
-    assert transformed.shape[0] == 500
+    preprocessor.fit(training)
+    transformed = preprocessor.transform(unseen)
+    assert transformed.shape[0] == 100
     assert np.isfinite(transformed).all()
 
 
@@ -80,6 +77,7 @@ def test_model_factory_returns_reproducible_pipeline_names():
     assert set(first) == {"Logistic Regression", "Random Forest", "Gradient Boosting"}
     assert set(first) == set(second)
     assert all(list(first[name].named_steps) == ["preprocess", "model"] for name in first)
+    assert all(first[name].named_steps["model"].random_state == 17 for name in first)
 
 
 def test_temporal_training_pipeline_returns_holdout_predictions_and_importance():
